@@ -1,0 +1,37 @@
+name: Android 1.0.1
+on:
+  push:
+    branches: [release/android-1.0.1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      APK: OneDrive-Klient-1.0.1-android.apk
+    steps:
+      - name: Ověření sestavení, podpisu a verze
+        run: |
+          set -euo pipefail
+          gh api repos/krovak1/onedrive-pcloud-klient/actions/artifacts/18318005507/zip > apk.zip
+          echo "6afd0aa7c215d1ba3ec77329bce286faccf049cde4cb248019cacb9fb56575d4  apk.zip" | sha256sum -c -
+          unzip apk.zip "$APK"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$APK" | tee signer.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: f7d596eee77657d3be4a611753c1d6f3adc951750224571b11169ef70ad4c71f' signer.txt
+          "$tools/aapt" dump badging "$APK" > badging
+          grep -F "package: name='cz.marek.onedriveklient' versionCode='2' versionName='1.0.1'" badging
+          sha256sum "$APK"
+      - name: Vydání APK
+        run: |
+          cat > notes.md <<'END'
+          - Oprava pádu při mazání a synchronizaci během načítání velké galerie nebo složky.
+          - Náhled se aktualizuje po úspěšném smazání. Po odstranění poslední fotky se zavře.
+          - Opakované potvrzení nespustí další mazání stejného souboru.
+
+          [Zdrojový kód verze 1.0.1](https://github.com/krovak1/onedrive-pcloud-klient/tree/6c434d2fc10093650a13a2a998c3f342e80d8397/android)
+          END
+          gh release create v1.0.1 "$APK" --target main --title "OneDrive Klient pro Android 1.0.1" --notes-file notes.md
